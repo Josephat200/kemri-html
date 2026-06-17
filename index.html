@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GAIA Clinical Dashboard</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+<style>
+
+/* ================= BASE ================= */
+body{
+margin:0;
+font-family:Segoe UI,Roboto,sans-serif;
+background:#eef2f7;
+}
+
+/* ================= LOGIN ================= */
+#loginBox{
+position:fixed;
+inset:0;
+display:flex;
+justify-content:center;
+align-items:center;
+background:linear-gradient(135deg,#0f3a6b,#1a4d8c);
+}
+
+.login-card{
+background:white;
+padding:30px;
+border-radius:15px;
+width:320px;
+text-align:center;
+box-shadow:0 10px 25px rgba(0,0,0,0.2);
+}
+
+.login-card input{
+width:100%;
+padding:10px;
+margin:8px 0;
+border-radius:8px;
+border:1px solid #ccc;
+}
+
+.login-card button{
+width:100%;
+padding:10px;
+background:#1f6e43;
+color:white;
+border:none;
+border-radius:8px;
+font-weight:700;
+}
+
+/* ================= APP ================= */
+.container{
+display:none;
+flex-direction:column;
+height:100vh;
+}
+
+/* HEADER (IMPROVED LOGOUT UI) */
+.header{
+background:#0f3a6b;
+color:white;
+padding:14px 20px;
+display:flex;
+justify-content:space-between;
+align-items:center;
+font-weight:700;
+}
+
+.logout-btn{
+background:#dc2626;
+border:none;
+padding:8px 14px;
+border-radius:20px;
+color:white;
+cursor:pointer;
+font-weight:700;
+transition:0.2s;
+}
+
+.logout-btn:hover{
+background:#b91c1c;
+}
+
+/* DASHBOARD */
+.dashboard{
+display:flex;
+gap:15px;
+padding:15px;
+height:calc(100vh - 60px);
+}
+
+/* PANELS */
+.panel{
+background:white;
+border-radius:15px;
+padding:15px;
+box-shadow:0 5px 15px rgba(0,0,0,0.08);
+overflow:auto;
+}
+
+.left{flex:1;}
+.right{flex:1;display:flex;flex-direction:column;gap:15px;}
+
+/* INPUTS */
+label{
+display:block;
+margin-top:10px;
+font-weight:600;
+font-size:13px;
+}
+
+input,select,button{
+width:100%;
+padding:10px;
+margin-top:5px;
+border-radius:10px;
+border:1px solid #ccc;
+font-size:14px;
+}
+
+button{
+background:#1f6e43;
+color:white;
+border:none;
+font-weight:700;
+cursor:pointer;
+margin-top:12px;
+}
+
+button:hover{
+background:#145a32;
+}
+
+.smallBtn{
+background:#1a4d8c;
+}
+
+/* OUTPUT */
+.output{
+background:#f8fafd;
+padding:12px;
+border-left:4px solid #2c7be5;
+border-radius:10px;
+}
+
+/* CHART */
+canvas{
+width:100% !important;
+height:250px !important;
+}
+
+/* ================= AUTOCOMPLETE ================= */
+.autocomplete-box{
+position:relative;
+}
+
+.suggestions{
+position:absolute;
+top:100%;
+left:0;
+right:0;
+background:white;
+border:1px solid #ddd;
+border-radius:8px;
+max-height:150px;
+overflow:auto;
+z-index:10;
+}
+
+.suggestions div{
+padding:10px;
+cursor:pointer;
+}
+
+.suggestions div:hover{
+background:#eef2f7;
+}
+
+</style>
+</head>
+
+<body>
+
+<!-- ================= LOGIN ================= -->
+<div id="loginBox">
+<div class="login-card">
+<h2>GAIA SYSTEM LOGIN</h2>
+<input id="user" placeholder="Username">
+<input id="pass" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+</div>
+</div>
+
+<!-- ================= APP ================= -->
+<div class="container" id="app">
+
+<div class="header">
+GAIA Clinical Dashboard
+<button class="logout-btn" onclick="logout()">Logout</button>
+</div>
+
+<div class="dashboard">
+
+<!-- LEFT -->
+<div class="panel left">
+
+<h3>Patient Input</h3>
+
+<div class="autocomplete-box">
+<label>Participant ID</label>
+<input id="pid" oninput="showSuggestions()">
+<div id="suggestions" class="suggestions"></div>
+</div>
+
+<label>Mode</label>
+<select id="mode">
+<option>screening</option>
+<option>delivery</option>
+</select>
+
+<label>Enrolment</label>
+<input type="date" id="enrolment">
+
+<label>Delivery</label>
+<input type="date" id="delivery">
+
+<label>Ultrasound Date</label>
+<input type="date" id="usDate">
+
+<div style="display:flex;gap:10px;">
+<div style="flex:1;">
+<label>Weeks</label>
+<input type="number" id="weeks">
+</div>
+<div style="flex:1;">
+<label>Days</label>
+<input type="number" id="days">
+</div>
+</div>
+
+<label>LMP Date</label>
+<input type="date" id="lmp">
+
+<label>LMP Certainty</label>
+<select id="cert">
+<option>certain</option>
+<option>uncertain</option>
+</select>
+
+<button onclick="calc()">Calculate GAIA</button>
+<button class="smallBtn" onclick="exportExcel()">Export Excel</button>
+
+</div>
+
+<!-- RIGHT -->
+<div class="panel right">
+
+<div>
+<h3>Results</h3>
+<div class="output" id="out">Results appear here...</div>
+</div>
+
+<div>
+<h3>Chart</h3>
+<canvas id="chart"></canvas>
+</div>
+
+<div>
+<h3>Interpretation</h3>
+<div class="output" id="explain"></div>
+</div>
+
+</div>
+
+</div>
+</div>
+
+<script>
+
+/* ================= LOGIN ================= */
+function login(){
+const u=document.getElementById("user").value;
+const p=document.getElementById("pass").value;
+
+if(u==="admin" && p==="1234"){
+document.getElementById("loginBox").style.display="none";
+document.getElementById("app").style.display="flex";
+}
+}
+
+/* ================= LOGOUT ================= */
+function logout(){
+document.getElementById("app").style.display="none";
+document.getElementById("loginBox").style.display="flex";
+}
+
+/* ================= DATA ================= */
+const data={
+"SCR-2230":{enrolment:"2026-04-20",us:"2026-03-17",w:23,d:3,lmp:"2025-10-01",cert:"uncertain"},
+"SCR-2231":{enrolment:"2026-04-22",us:"2026-02-17",w:19,d:1,lmp:"2025-10-01",cert:"uncertain"},
+"SCR-2232":{enrolment:"2026-04-25",us:"2026-03-23",w:26,d:3,lmp:"2025-09-19",cert:"certain"},
+"SCR-2233":{enrolment:"2026-04-28",us:"2026-04-23",w:26,d:0,lmp:"2025-09-03",cert:"certain"},
+"SCR-2234":{enrolment:"2026-05-01",us:"2026-03-09",w:26,d:4,lmp:"2025-09-09",cert:"certain"},
+"SCR-2235":{enrolment:"2026-05-03",us:"2026-02-16",w:15,d:3,lmp:"2025-11-04",cert:"certain"},
+"SCR-2236":{enrolment:"2026-05-05",us:"2026-01-09",w:17,d:5,lmp:"2025-09-08",cert:"certain"},
+"SCR-2237":{enrolment:"2026-05-07",us:"2026-03-03",w:15,d:4,lmp:"2025-11-18",cert:"certain"},
+"SCR-2238":{enrolment:"2026-05-10",us:"2026-02-20",w:14,d:6,lmp:"2025-11-18",cert:"certain"},
+"SCR-2239":{enrolment:"2026-05-12",us:"2026-03-16",w:16,d:6,lmp:"2025-11-08",cert:"certain"}
+};
+
+/* ================= AUTOCOMPLETE ================= */
+function showSuggestions(){
+let input=document.getElementById("pid").value.toUpperCase();
+let box=document.getElementById("suggestions");
+box.innerHTML="";
+
+if(!input) return;
+
+Object.keys(data)
+.filter(id=>id.includes(input))
+.forEach(id=>{
+let div=document.createElement("div");
+div.innerText=id;
+div.onclick=()=>selectID(id);
+box.appendChild(div);
+});
+}
+
+function selectID(id){
+let d=data[id];
+document.getElementById("pid").value=id;
+document.getElementById("suggestions").innerHTML="";
+
+document.getElementById("enrolment").value=d.enrolment;
+document.getElementById("usDate").value=d.us;
+document.getElementById("weeks").value=d.w;
+document.getElementById("days").value=d.d;
+document.getElementById("lmp").value=d.lmp;
+document.getElementById("cert").value=d.cert;
+}
+
+/* ================= CALC ================= */
+let lastResult=null;
+
+function calc(){
+
+let w=parseInt(document.getElementById("weeks").value);
+let d=parseInt(document.getElementById("days").value);
+let us=new Date(document.getElementById("usDate").value);
+
+let total=w*7+d;
+let start=new Date(us.getTime()-total*86400000);
+
+let gaWeeks=Math.floor(total/7);
+let gaDays=total%7;
+
+lastResult={weeks:gaWeeks,days:gaDays,start:start.toDateString()};
+
+document.getElementById("out").innerHTML=
+`<b>${gaWeeks}w ${gaDays}d</b><br>${start.toDateString()}`;
+
+new Chart(document.getElementById("chart"),{
+type:"bar",
+data:{labels:["Weeks","Days"],datasets:[{data:[gaWeeks,gaDays]}]}
+});
+
+document.getElementById("explain").innerHTML=
+gaWeeks<14?"First trimester":
+gaWeeks<28?"Second trimester":"Third trimester";
+}
+
+/* ================= EXPORT ================= */
+function exportExcel(){
+if(!lastResult) return alert("No data");
+let ws=XLSX.utils.json_to_sheet([lastResult]);
+let wb=XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(wb,ws,"GAIA");
+XLSX.writeFile(wb,"gaia.xlsx");
+}
+
+</script>
+
+</body>
+</html>
